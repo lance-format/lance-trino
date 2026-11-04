@@ -61,9 +61,7 @@ public abstract class BaseLanceConnectorTest
                     SUPPORTS_RENAME_SCHEMA -> false;
 
             // Table modification operations - not supported
-            case SUPPORTS_RENAME_TABLE,
-                    SUPPORTS_RENAME_TABLE_ACROSS_SCHEMAS,
-                    SUPPORTS_ADD_COLUMN_WITH_POSITION,
+            case SUPPORTS_ADD_COLUMN_WITH_POSITION,
                     SUPPORTS_ADD_COLUMN_WITH_COMMENT,
                     SUPPORTS_ADD_COLUMN_NOT_NULL_CONSTRAINT,
                     SUPPORTS_RENAME_COLUMN,

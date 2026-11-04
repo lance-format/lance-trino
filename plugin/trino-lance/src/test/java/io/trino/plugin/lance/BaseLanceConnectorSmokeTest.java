@@ -53,8 +53,6 @@ public abstract class BaseLanceConnectorSmokeTest
             // Not supported behaviors
             case SUPPORTS_DROP_SCHEMA_CASCADE,
                     SUPPORTS_RENAME_SCHEMA,
-                    SUPPORTS_RENAME_TABLE,
-                    SUPPORTS_RENAME_TABLE_ACROSS_SCHEMAS,
                     SUPPORTS_CREATE_VIEW,
                     SUPPORTS_COMMENT_ON_VIEW_COLUMN,
                     SUPPORTS_CREATE_MATERIALIZED_VIEW,

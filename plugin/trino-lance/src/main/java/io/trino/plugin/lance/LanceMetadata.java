@@ -95,6 +95,7 @@ import org.lance.namespace.model.ListNamespacesRequest;
 import org.lance.namespace.model.ListNamespacesResponse;
 import org.lance.namespace.model.ListTablesRequest;
 import org.lance.namespace.model.NamespaceExistsRequest;
+import org.lance.namespace.model.RenameTableRequest;
 import org.lance.operation.Append;
 import org.lance.operation.Operation;
 import org.lance.operation.Overwrite;
@@ -878,6 +879,17 @@ public class LanceMetadata
             ordinals.put(sortedColumns.get(i).path(), i);
         }
         return ordinals;
+    }
+
+    @Override
+    public void renameTable(ConnectorSession session, ConnectorTableHandle tableHandle, SchemaTableName newTableName)
+    {
+        LanceTableHandle table = (LanceTableHandle) tableHandle;
+        getNamespace().renameTable(new RenameTableRequest()
+                .id(table.getTableId())
+                .newNamespaceId(runtime.trinoSchemaToLanceNamespace(newTableName.getSchemaName()))
+                .newTableName(newTableName.getTableName()));
+        runtime.invalidate(session.getUser(), table.getTablePath());
     }
 
     // ===== DROP TABLE =====
