@@ -90,59 +90,48 @@ public class TestLanceConnectorTest
     @Test
     public void testFilterPushdownPreservedInCorrelatedSubquery()
     {
-        // Regression: applyFilter must not drop an already-enforced VARCHAR filter when it is
-        // re-visited with a different (e.g. dynamic-filter) constraint. A correlated-IN subquery
-        // triggers that multi-call sequence. Each nation's region matches only if its region name
-        // starts with 'A' (AFRICA/AMERICA/ASIA = regions 0,1,2 = 15 nations).
-        assertQuery(
+        // applyFilter must not drop an already-enforced filter when re-visited with a different
+        // constraint; a correlated-IN subquery triggers that multi-call sequence.
+        assertThat(query(
                 "SELECT count(*) FROM nation n WHERE n.regionkey IN " +
-                        "(SELECT r.regionkey FROM region r WHERE r.regionkey = n.regionkey AND r.name LIKE 'A%')",
-                "VALUES 15");
-        // Same shape with a plain comparison (exercises the TupleDomain pushdown path).
-        assertQuery(
+                        "(SELECT r.regionkey FROM region r WHERE r.regionkey = n.regionkey AND r.name LIKE 'A%')"))
+                .matches("VALUES BIGINT '15'");
+        assertThat(query(
                 "SELECT count(*) FROM nation n WHERE n.regionkey IN " +
-                        "(SELECT r.regionkey FROM region r WHERE r.regionkey = n.regionkey AND r.name < 'B')",
-                "VALUES 15");
+                        "(SELECT r.regionkey FROM region r WHERE r.regionkey = n.regionkey AND r.name < 'B')"))
+                .matches("VALUES BIGINT '15'");
     }
 
     @Test
     public void testLikePushdown()
     {
-        // Controlled data covering wildcard semantics, case-sensitivity, UTF-8, empty pattern, NULL, and ESCAPE.
         try (TestTable table = newTrinoTable(
                 "like_pushdown",
                 "(v varchar)",
-                List.of("'apple'", "'apricot'", "'Apple'", "'banana'", "'a_b'", "'axb'", "'a_bc'", "'café'", "''", "NULL"))) {
+                List.of("'apple'", "'apricot'", "'Apple'", "'banana'", "'a_b'", "'axb'", "'a_bc'", "'café'", "'a\\x'", "'a%x'", "''", "NULL"))) {
             String name = table.getName();
 
-            // Prefix / suffix / contains wildcards: pushed into Lance.
             assertThat(query("SELECT v FROM " + name + " WHERE v LIKE 'ap%'"))
-                    .skippingTypesCheck().matches("VALUES 'apple', 'apricot'").isFullyPushedDown();
+                    .matches("VALUES VARCHAR 'apple', 'apricot'").isFullyPushedDown();
             assertThat(query("SELECT v FROM " + name + " WHERE v LIKE '%t'"))
-                    .skippingTypesCheck().matches("VALUES 'apricot'").isFullyPushedDown();
+                    .matches("VALUES VARCHAR 'apricot'").isFullyPushedDown();
             assertThat(query("SELECT v FROM " + name + " WHERE v LIKE '%an%'"))
-                    .skippingTypesCheck().matches("VALUES 'banana'").isFullyPushedDown();
-
-            // Case-sensitive (SQL LIKE semantics): only the uppercase row matches.
+                    .matches("VALUES VARCHAR 'banana'").isFullyPushedDown();
             assertThat(query("SELECT v FROM " + name + " WHERE v LIKE 'A%'"))
-                    .skippingTypesCheck().matches("VALUES 'Apple'").isFullyPushedDown();
-
-            // Single-char wildcard '_' matches exactly one character (both 'a_b' and 'axb').
+                    .matches("VALUES VARCHAR 'Apple'").isFullyPushedDown();
             assertThat(query("SELECT v FROM " + name + " WHERE v LIKE 'a_b'"))
-                    .skippingTypesCheck().matches("VALUES 'a_b', 'axb'").isFullyPushedDown();
-
-            // '_' matches a single multi-byte UTF-8 character.
+                    .matches("VALUES VARCHAR 'a_b', 'axb'").isFullyPushedDown();
             assertThat(query("SELECT v FROM " + name + " WHERE v LIKE 'caf_'"))
-                    .skippingTypesCheck().matches("VALUES 'café'").isFullyPushedDown();
-
-            // Empty pattern matches only the empty string; NULL never matches any pattern.
+                    .matches("VALUES VARCHAR 'café'").isFullyPushedDown();
             assertThat(query("SELECT v FROM " + name + " WHERE v LIKE ''"))
-                    .skippingTypesCheck().matches("VALUES ''").isFullyPushedDown();
+                    .matches("VALUES VARCHAR ''").isFullyPushedDown();
 
-            // ESCAPE with a surviving wildcard: '!_' is a literal underscore, trailing '%' a wildcard.
-            // Must stay in Trino (Substrait like has no escape) and still be correct.
+            // ESCAPE, and backslash in the pattern, must stay in Trino (Substrait like has no
+            // escape, and Lance treats backslash as escape while Trino treats it as a literal).
             assertThat(query("SELECT v FROM " + name + " WHERE v LIKE 'a!_b%' ESCAPE '!'"))
-                    .skippingTypesCheck().matches("VALUES 'a_b', 'a_bc'").isNotFullyPushedDown(FilterNode.class);
+                    .matches("VALUES VARCHAR 'a_b', 'a_bc'").isNotFullyPushedDown(FilterNode.class);
+            assertThat(query("SELECT v FROM " + name + " WHERE v LIKE '%\\x'"))
+                    .matches("VALUES VARCHAR 'a\\x'").isNotFullyPushedDown(FilterNode.class);
         }
     }
 

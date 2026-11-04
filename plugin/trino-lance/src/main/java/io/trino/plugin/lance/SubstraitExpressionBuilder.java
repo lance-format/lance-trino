@@ -332,11 +332,6 @@ public final class SubstraitExpressionBuilder
 
     // Expression builders
 
-    private static Expression fieldReference(int ordinal, Type type)
-    {
-        return FieldReference.newRootStructReference(ordinal, type);
-    }
-
     private static Expression fieldReference(ColumnReference columnReference)
     {
         FieldReference reference = FieldReference.newRootStructReference(
@@ -747,21 +742,6 @@ public final class SubstraitExpressionBuilder
             TupleDomain<LanceColumnHandle> pushedTupleDomain,
             TupleDomain<LanceColumnHandle> remainingTupleDomain) {}
 
-    /**
-     * A LIKE predicate that can be pushed down to Lance.
-     */
-    public record LikePredicate(
-            String columnName,
-            LanceColumnHandle column,
-            String pattern) {}
-
-    /**
-     * Result of extracting LIKE predicates from an expression (legacy interface).
-     */
-    public record LikePredicateExtractionResult(
-            List<LikePredicate> likePredicates,
-            ConnectorExpression remainingExpression) {}
-
     private record ColumnReference(
             String columnName,
             LanceColumnHandle column,
@@ -769,22 +749,6 @@ public final class SubstraitExpressionBuilder
             Type rootType,
             Type leafType,
             List<Integer> dereferencePath) {}
-
-    /**
-     * Extracts pushable LIKE predicates from a ConnectorExpression (legacy method).
-     *
-     * @param expression the expression to extract LIKE predicates from
-     * @param assignments map of variable names to column handles
-     * @return extracted LIKE predicates and the remaining unpushable expression
-     */
-    public static LikePredicateExtractionResult extractLikePredicates(
-            ConnectorExpression expression,
-            Map<String, ColumnHandle> assignments)
-    {
-        List<LikePredicate> likePredicates = new ArrayList<>();
-        ConnectorExpression remaining = extractLikePredicatesRecursive(expression, assignments, likePredicates);
-        return new LikePredicateExtractionResult(likePredicates, remaining);
-    }
 
     /**
      * Extracts all pushable expressions from a ConnectorExpression.
@@ -917,13 +881,8 @@ public final class SubstraitExpressionBuilder
             List<String> columnNames)
     {
         List<ConnectorExpression> args = call.getArguments();
-        if (args.size() < 2) {
-            return Optional.empty();
-        }
-        // A LIKE with an ESCAPE clause arrives as a 3-argument call (value, pattern, escape).
-        // Substrait like:str_str has no escape parameter, so pushing the raw pattern would
-        // misinterpret escaped wildcards. Keep escaped LIKE in Trino.
-        if (args.size() > 2) {
+        // Substrait like:str_str has no ESCAPE parameter; only the 2-argument LIKE form is pushable.
+        if (args.size() != 2) {
             return Optional.empty();
         }
 
@@ -1235,68 +1194,6 @@ public final class SubstraitExpressionBuilder
         return fieldPath;
     }
 
-    private static ConnectorExpression extractLikePredicatesRecursive(
-            ConnectorExpression expression,
-            Map<String, ColumnHandle> assignments,
-            List<LikePredicate> likePredicates)
-    {
-        if (expression instanceof Constant) {
-            return expression;
-        }
-
-        if (!(expression instanceof Call call)) {
-            return expression;
-        }
-
-        // Handle AND - process both sides and combine remaining
-        if (call.getFunctionName().equals(AND_FUNCTION_NAME)) {
-            List<ConnectorExpression> remainingArgs = new ArrayList<>();
-            for (ConnectorExpression arg : call.getArguments()) {
-                ConnectorExpression remaining = extractLikePredicatesRecursive(arg, assignments, likePredicates);
-                if (!isConstantTrue(remaining)) {
-                    remainingArgs.add(remaining);
-                }
-            }
-            if (remainingArgs.isEmpty()) {
-                return Constant.TRUE;
-            }
-            if (remainingArgs.size() == 1) {
-                return remainingArgs.getFirst();
-            }
-            return new Call(call.getType(), AND_FUNCTION_NAME, remainingArgs);
-        }
-
-        // Handle LIKE
-        if (call.getFunctionName().equals(LIKE_FUNCTION_NAME)) {
-            List<ConnectorExpression> args = call.getArguments();
-            // LIKE has 2 arguments: column, pattern. A 3-argument call carries an ESCAPE char,
-            // which Substrait like:str_str cannot express, so it must stay in Trino.
-            if (args.size() == 2) {
-                ConnectorExpression columnExpr = args.get(0);
-                ConnectorExpression patternExpr = args.get(1);
-
-                if (columnExpr instanceof Variable variable && patternExpr instanceof Constant constant) {
-                    String columnName = variable.getName();
-                    ColumnHandle columnHandle = assignments.get(columnName);
-
-                    if (columnHandle instanceof LanceColumnHandle lanceColumn) {
-                        Object patternValue = constant.getValue();
-                        if (patternValue instanceof Slice slice) {
-                            String pattern = slice.toStringUtf8();
-                            if (isPushableLikePattern(pattern)) {
-                                likePredicates.add(new LikePredicate(columnName, lanceColumn, pattern));
-                                return Constant.TRUE;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Not a pushable expression - return as is
-        return expression;
-    }
-
     private static Expression notExpression(Expression arg)
     {
         SimpleExtension.ScalarFunctionVariant declaration =
@@ -1310,35 +1207,14 @@ public final class SubstraitExpressionBuilder
     }
 
     /**
-     * Check if a LIKE pattern is pushable to Lance.
-     * <p>
-     * Lance evaluates the pattern via Substrait {@code like:str_str}, which uses SQL
-     * wildcard semantics ({@code %} any sequence, {@code _} single character) and is
-     * case-sensitive, matching Trino. Any non-null pattern is pushable; the ESCAPE case is
-     * rejected at the call site (a LIKE with an escape char arrives as a 3-argument call and
-     * {@code like:str_str} has no escape parameter), so it never reaches this check.
+     * Whether a LIKE pattern can be pushed to Lance. A pattern containing a backslash stays in
+     * Trino: Lance (DataFusion) treats {@code \} as an escape while Trino treats it as a literal,
+     * so pushing it would change the match. (A SQL ESCAPE clause is rejected at the call site,
+     * since {@code like:str_str} has no escape parameter.)
      */
     public static boolean isPushableLikePattern(String pattern)
     {
-        return pattern != null;
-    }
-
-    /**
-     * Creates a Substrait LIKE expression for the given column and pattern.
-     */
-    public static Expression likeExpression(int ordinal, Type substraitType, String pattern)
-    {
-        Expression fieldRef = fieldReference(ordinal, substraitType);
-        Expression patternLiteral = ExpressionCreator.string(false, pattern);
-
-        SimpleExtension.ScalarFunctionVariant declaration =
-                EXTENSIONS.getScalarFunction(SimpleExtension.FunctionAnchor.of(
-                        DefaultExtensionCatalog.FUNCTIONS_STRING, "like:str_str"));
-        return Expression.ScalarFunctionInvocation.builder()
-                .declaration(declaration)
-                .outputType(R.BOOLEAN)
-                .arguments(List.of(fieldRef, patternLiteral))
-                .build();
+        return pattern != null && !pattern.contains("\\");
     }
 
     private static Expression likeExpression(ColumnReference columnReference, String pattern)
@@ -1354,46 +1230,6 @@ public final class SubstraitExpressionBuilder
                 .outputType(R.BOOLEAN)
                 .arguments(List.of(fieldRef, patternLiteral))
                 .build();
-    }
-
-    /**
-     * Combines a TupleDomain expression with LIKE predicates into a single Substrait expression.
-     */
-    public static Optional<ByteBuffer> combineExpressionsToSubstrait(
-            Optional<Expression> tupleDomainExpr,
-            List<LikePredicate> likePredicates,
-            List<LanceColumnHandle> allColumns,
-            Map<String, Integer> columnOrdinals)
-    {
-        List<Expression> expressions = new ArrayList<>();
-
-        // Add TupleDomain expression if present
-        tupleDomainExpr.ifPresent(expressions::add);
-
-        // Add LIKE expressions
-        for (LikePredicate likePredicate : likePredicates) {
-            if (!isPushableLikePattern(likePredicate.pattern())) {
-                continue;
-            }
-            resolveColumnReference(likePredicate.column(), columnOrdinals)
-                    .map(columnReference -> likeExpression(columnReference, likePredicate.pattern()))
-                    .ifPresent(expressions::add);
-        }
-
-        if (expressions.isEmpty()) {
-            return Optional.empty();
-        }
-
-        Expression combined = expressions.size() == 1
-                ? expressions.getFirst()
-                : andExpressions(expressions);
-
-        // Sort columns by field ID to match the schema order
-        List<LanceColumnHandle> sortedColumns = allColumns.stream()
-                .sorted(Comparator.comparingInt(LanceColumnHandle::fieldId))
-                .toList();
-
-        return Optional.of(serializeAsExtendedExpression(combined, sortedColumns));
     }
 
     /**

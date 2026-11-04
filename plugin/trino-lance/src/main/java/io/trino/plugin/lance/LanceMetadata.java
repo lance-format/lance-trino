@@ -785,6 +785,15 @@ public class LanceMetadata
     {
         LanceTableHandle lanceTableHandle = (LanceTableHandle) table;
 
+        // A Substrait filter is already enforced on this handle from a prior applyFilter call.
+        // Serialized Substrait filters cannot be intersected, and the earlier call reported its
+        // predicate as fully enforced, so Trino will not re-offer it. Building and replacing the
+        // filter here would silently drop that enforced predicate (e.g. a correlated-IN subquery
+        // on a VARCHAR column). Decline further pushdown; Trino applies the remaining constraint.
+        if (lanceTableHandle.hasFilter()) {
+            return Optional.empty();
+        }
+
         TupleDomain<ColumnHandle> summary = constraint.getSummary();
         TupleDomain<LanceColumnHandle> newConstraint = summary.transformKeys(LanceColumnHandle.class::cast);
 
@@ -827,21 +836,7 @@ public class LanceMetadata
             return Optional.empty();
         }
 
-        // Combine with existing filter if present
         byte[] newFilterBytes = substraitFilter.get().array();
-        byte[] existingFilter = lanceTableHandle.getSubstraitFilter();
-
-        // A Substrait filter is already enforced on this handle from a prior applyFilter call.
-        // Serialized Substrait filters cannot be intersected here, and the earlier call already
-        // reported its predicate as fully enforced, so Trino will not re-offer it. Overwriting the
-        // stored filter would silently drop that enforced predicate and return wrong results -- e.g.
-        // a correlated-IN subquery whose region scan is first enforced on a VARCHAR predicate and
-        // later re-visited with only a dynamic-filter constraint. Decline any further pushdown and
-        // let Trino apply the remaining constraint itself.
-        if (existingFilter != null && existingFilter.length > 0) {
-            log.debug("applyFilter: a filter is already enforced on this handle; declining additional pushdown");
-            return Optional.empty();
-        }
 
         // Collect column names for display in EXPLAIN
         List<String> filterColumnNames = new ArrayList<>();
