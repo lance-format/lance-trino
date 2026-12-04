@@ -15,19 +15,20 @@ package io.trino.plugin.lance.procedure;
 
 import com.google.common.collect.ImmutableList;
 import com.google.inject.Provider;
-import io.trino.spi.TrinoException;
+import io.airlift.units.Duration;
 import io.trino.spi.connector.TableProcedureMetadata;
 import io.trino.spi.session.PropertyMetadata;
 
+import static io.trino.plugin.base.session.PropertyMetadataUtil.durationProperty;
 import static io.trino.plugin.lance.procedure.LanceTableProcedureId.VACUUM;
-import static io.trino.spi.StandardErrorCode.INVALID_PROCEDURE_ARGUMENT;
 import static io.trino.spi.connector.TableProcedureExecutionMode.coordinatorOnly;
-import static io.trino.spi.session.PropertyMetadata.longProperty;
+import static java.util.concurrent.TimeUnit.DAYS;
 
 public class LanceVacuumTableProcedure
         implements Provider<TableProcedureMetadata>
 {
-    public static final String BEFORE_VERSION = "before_version";
+    public static final String RETENTION_THRESHOLD = "retention_threshold";
+    private static final Duration DEFAULT_RETENTION_THRESHOLD = new Duration(14, DAYS);
 
     @Override
     public TableProcedureMetadata get()
@@ -36,17 +37,12 @@ public class LanceVacuumTableProcedure
                 VACUUM.name(),
                 coordinatorOnly(),
                 ImmutableList.<PropertyMetadata<?>>builder()
-                        .add(longProperty(
-                                BEFORE_VERSION,
-                                "Remove versions older than this version",
-                                null,
-                                value -> {
-                                    if (value < 0) {
-                                        throw new TrinoException(INVALID_PROCEDURE_ARGUMENT, "%s must be equal or greater than 0".formatted(BEFORE_VERSION));
-                                    }
-                                },
+                        .add(durationProperty(
+                                RETENTION_THRESHOLD,
+                                "Remove versions older than this duration",
+                                DEFAULT_RETENTION_THRESHOLD,
                                 false))
-                        // TODO Add support for other properties such as before_timestamp_millis, delete_unverified, error_if_tagged_old_versions
+                        // TODO Add support for other properties such as before_version, delete_unverified, error_if_tagged_old_versions
                         .build());
     }
 }

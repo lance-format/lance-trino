@@ -6,7 +6,7 @@ Remove old versions of a Lance table and free the storage they use.
 
 ```sql
 ALTER TABLE <table_name> EXECUTE vacuum
-ALTER TABLE <table_name> EXECUTE vacuum(before_version => <version>)
+ALTER TABLE <table_name> EXECUTE vacuum(retention_threshold => '<duration>')
 ```
 
 ## Parameters
@@ -14,22 +14,22 @@ ALTER TABLE <table_name> EXECUTE vacuum(before_version => <version>)
 | Parameter | Description |
 |-----------|-------------|
 | `table_name` | Fully qualified table name: `catalog.schema.table`. |
-| `before_version` | Optional. Remove versions older than this version number. If omitted, all versions except the latest are removed. |
+| `retention_threshold` | Optional. Remove versions older than this duration, for example `7d`. Defaults to `14d`. |
 
 ## Examples
 
-### Remove versions older than a given version
+### Remove versions older than 7 days
 
 ```sql
 ALTER TABLE lance.default.users
-EXECUTE vacuum(before_version => 42);
+EXECUTE vacuum(retention_threshold => '7d');
 ```
 
-Find version numbers with the [`$versions`](../dql/select.md#versions-table) table.
+Find versions with the [`$versions`](../dql/select.md#versions-table) table.
 
 ## Implementation
 
-The procedure runs on the coordinator and calls Lance's dataset cleanup with a cleanup policy built from the given parameters.
+The procedure runs on the coordinator and calls Lance's dataset cleanup with a cleanup policy built from the given threshold.
 Cached dataset metadata for the table is invalidated afterwards.
 
 The latest version and tagged versions are never removed by age alone.

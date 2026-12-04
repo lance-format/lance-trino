@@ -13,15 +13,15 @@
  */
 package io.trino.plugin.lance.procedure;
 
-import java.util.Optional;
+import io.airlift.units.Duration;
 
 import static java.util.Objects.requireNonNull;
 
-public record LanceVacuumHandle(Optional<Long> beforeVersion)
+public record LanceVacuumHandle(Duration retentionThreshold)
         implements LanceProcedureHandle
 {
     public LanceVacuumHandle
     {
-        requireNonNull(beforeVersion, "beforeVersion is null");
+        requireNonNull(retentionThreshold, "retentionThreshold is null");
     }
 }

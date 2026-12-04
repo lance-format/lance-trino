@@ -20,6 +20,7 @@ import com.google.inject.Inject;
 import io.airlift.json.JsonCodec;
 import io.airlift.log.Logger;
 import io.airlift.slice.Slice;
+import io.airlift.units.Duration;
 import io.trino.plugin.base.classloader.ClassLoaderSafeSystemTable;
 import io.trino.plugin.lance.procedure.LanceProcedureHandle;
 import io.trino.plugin.lance.procedure.LanceTableExecuteHandle;
@@ -1466,7 +1467,7 @@ public class LanceMetadata
 
     private static LanceVacuumHandle getTableHandleForVacuum(Map<String, Object> properties)
     {
-        return new LanceVacuumHandle(Optional.ofNullable((Long) properties.get(LanceVacuumTableProcedure.BEFORE_VERSION)));
+        return new LanceVacuumHandle((Duration) properties.get(LanceVacuumTableProcedure.RETENTION_THRESHOLD));
     }
 
     @Override
@@ -1483,10 +1484,16 @@ public class LanceMetadata
 
     private void executeVacuum(ConnectorSession session, String tablePath, Map<String, String> storageOptions, LanceVacuumHandle vacuumHandle)
     {
+        long beforeTimestampMillis = System.currentTimeMillis() - vacuumHandle.retentionThreshold().toMillis();
+        if (beforeTimestampMillis < 0) {
+            throw new TrinoException(INVALID_ARGUMENTS, "%s is too large: %s".formatted(LanceVacuumTableProcedure.RETENTION_THRESHOLD, vacuumHandle.retentionThreshold()));
+        }
+
         try (Dataset dataset = runtime.openDatasetDirect(session.getUser(), tablePath, null, storageOptions)) {
-            CleanupPolicy.Builder policy = CleanupPolicy.builder();
-            vacuumHandle.beforeVersion().ifPresent(policy::withBeforeVersion);
-            dataset.cleanupWithPolicy(policy.build());
+            CleanupPolicy policy = CleanupPolicy.builder()
+                    .withBeforeTimestampMillis(beforeTimestampMillis)
+                    .build();
+            dataset.cleanupWithPolicy(policy);
             // TODO https://github.com/trinodb/trino/pull/26661 Report RemovalStats's fields after updating Trino version to 478+
         }
         catch (RuntimeException e) {
