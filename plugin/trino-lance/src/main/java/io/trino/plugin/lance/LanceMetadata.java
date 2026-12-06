@@ -1432,6 +1432,24 @@ public class LanceMetadata
         runtime.invalidate(userIdentity, tablePath);
     }
 
+    @Override
+    public void dropColumn(ConnectorSession session, ConnectorTableHandle tableHandle, ColumnHandle columnHandle)
+    {
+        LanceTableHandle table = (LanceTableHandle) tableHandle;
+        LanceColumnHandle column = (LanceColumnHandle) columnHandle;
+        String tablePath = table.getTablePath();
+        String userIdentity = session.getUser();
+        Map<String, String> storageOptions = getStorageOptionsForTable(table.getTableId());
+
+        try (Dataset dataset = runtime.openDatasetDirect(userIdentity, tablePath, null, storageOptions)) {
+            dataset.dropColumns(List.of(column.name()));
+        }
+        catch (RuntimeException e) {
+            throw new TrinoException(GENERIC_INTERNAL_ERROR, "Failed to drop column: " + requireNonNullElse(e.getMessage(), e), e);
+        }
+        runtime.invalidate(userIdentity, tablePath);
+    }
+
     // ===== Table Procedures =====
 
     @Override

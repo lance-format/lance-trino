@@ -66,7 +66,6 @@ public abstract class BaseLanceConnectorTest
                     SUPPORTS_ADD_COLUMN_WITH_POSITION,
                     SUPPORTS_ADD_COLUMN_WITH_COMMENT,
                     SUPPORTS_ADD_COLUMN_NOT_NULL_CONSTRAINT,
-                    SUPPORTS_DROP_COLUMN,
                     SUPPORTS_RENAME_COLUMN,
                     SUPPORTS_SET_COLUMN_TYPE -> false;
 
@@ -366,6 +365,20 @@ public abstract class BaseLanceConnectorTest
     protected void verifyConcurrentAddColumnFailurePermissible(Exception e)
     {
         assertThat(e).hasMessageStartingWith("Failed to add column: Retryable commit conflict");
+    }
+
+    @Override
+    protected Optional<String> filterColumnNameTestData(String columnName)
+    {
+        if (columnName.contains(".")) {
+            // Top level field cannot contain `.`
+            return Optional.empty();
+        }
+        if (columnName.contains("`")) {
+            // Lance library throws: Invalid user input: Column a`backtick` does not exist in the dataset
+            return Optional.empty();
+        }
+        return Optional.of(columnName);
     }
 
     @Test
