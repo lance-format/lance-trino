@@ -121,7 +121,7 @@
         <dependency>
             <groupId>org.lance</groupId>
             <artifactId>lance-core</artifactId>
-            <version>14.0.0</version>
+            <version>15.0.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>io.opentelemetry</groupId>
@@ -361,6 +361,7 @@
                                 <!-- lance-core brings newer versions -->
                                 <exclude>org.apache.commons:commons-lang3</exclude>
                                 <exclude>com.google.guava:failureaccess</exclude>
+                                <exclude>com.google.guava:guava</exclude>
                                 <exclude>org.apache.logging.log4j:log4j-api</exclude>
                                 <exclude>io.opentelemetry:opentelemetry-api</exclude>
                                 <!-- arrow dependencies managed by trino but lance-core brings different versions -->
@@ -421,6 +422,9 @@
                 <groupId>org.basepom.maven</groupId>
                 <artifactId>duplicate-finder-maven-plugin</artifactId>
                 <configuration>
+                    <ignoredResourcePatterns>
+                        <ignoredResourcePattern>google/protobuf/.*\.proto</ignoredResourcePattern>
+                    </ignoredResourcePatterns>
                     <ignoredDependencies>
                         <dependency>
                             <groupId>io.netty</groupId>
