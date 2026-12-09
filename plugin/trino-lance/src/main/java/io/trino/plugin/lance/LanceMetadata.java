@@ -1450,6 +1450,28 @@ public class LanceMetadata
         runtime.invalidate(userIdentity, tablePath);
     }
 
+    @Override
+    public void renameColumn(ConnectorSession session, ConnectorTableHandle tableHandle, ColumnHandle source, String target)
+    {
+        if (target.getBytes(UTF_8).length > MAX_COLUMN_NAME_LENGTH) {
+            throw new TrinoException(NOT_SUPPORTED, "Column name is too long, maximum is %s bytes".formatted(MAX_COLUMN_NAME_LENGTH));
+        }
+
+        LanceTableHandle table = (LanceTableHandle) tableHandle;
+        LanceColumnHandle column = (LanceColumnHandle) source;
+        String tablePath = table.getTablePath();
+        String userIdentity = session.getUser();
+        Map<String, String> storageOptions = getStorageOptionsForTable(table.getTableId());
+
+        try (Dataset dataset = runtime.openDatasetDirect(userIdentity, tablePath, null, storageOptions)) {
+            dataset.alterColumns(List.of(new ColumnAlteration.Builder(column.name()).rename(target).build()));
+        }
+        catch (RuntimeException e) {
+            throw new TrinoException(GENERIC_INTERNAL_ERROR, "Failed to rename column: " + requireNonNullElse(e.getMessage(), e), e);
+        }
+        runtime.invalidate(userIdentity, tablePath);
+    }
+
     // ===== Table Procedures =====
 
     @Override
