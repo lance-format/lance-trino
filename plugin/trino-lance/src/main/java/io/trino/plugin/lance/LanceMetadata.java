@@ -904,13 +904,17 @@ public class LanceMetadata
     @Override
     public void createTable(ConnectorSession session, ConnectorTableMetadata tableMetadata, SaveMode saveMode)
     {
+        if (tableMetadata.getComment().isPresent()) {
+            throw new TrinoException(NOT_SUPPORTED, "This connector does not support creating tables with table comment");
+        }
+
         SchemaTableName tableName = tableMetadata.getTable();
 
         if (!schemaExists(tableName.getSchemaName())) {
             throw new TrinoException(NOT_SUPPORTED, "Schema " + tableName.getSchemaName() + " not found");
         }
 
-        validateColumnNameLengths(tableMetadata.getColumns());
+        validateColumns(tableMetadata.getColumns());
 
         // Get blob and vector columns from table properties
         Set<String> blobColumns = LanceTableProperties.getBlobColumns(tableMetadata.getProperties());
@@ -970,13 +974,17 @@ public class LanceMetadata
             RetryMode retryMode,
             boolean replace)
     {
+        if (tableMetadata.getComment().isPresent()) {
+            throw new TrinoException(NOT_SUPPORTED, "This connector does not support creating tables with table comment");
+        }
+
         SchemaTableName tableName = tableMetadata.getTable();
 
         if (!schemaExists(tableName.getSchemaName())) {
             throw new TrinoException(NOT_SUPPORTED, "Schema " + tableName.getSchemaName() + " not found");
         }
 
-        validateColumnNameLengths(tableMetadata.getColumns());
+        validateColumns(tableMetadata.getColumns());
 
         // Get blob and vector columns from table properties
         Set<String> blobColumns = LanceTableProperties.getBlobColumns(tableMetadata.getProperties());
@@ -1117,11 +1125,14 @@ public class LanceMetadata
         return Optional.empty();
     }
 
-    private static void validateColumnNameLengths(List<ColumnMetadata> columns)
+    private static void validateColumns(List<ColumnMetadata> columns)
     {
         for (ColumnMetadata column : columns) {
             if (column.getName().getBytes(UTF_8).length > MAX_COLUMN_NAME_LENGTH) {
                 throw new TrinoException(NOT_SUPPORTED, "Column name is too long, maximum is %s bytes".formatted(MAX_COLUMN_NAME_LENGTH));
+            }
+            if (column.getComment() != null) {
+                throw new TrinoException(NOT_SUPPORTED, "This connector does not support creating tables with column comment");
             }
         }
     }
