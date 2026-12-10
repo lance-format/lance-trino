@@ -125,7 +125,8 @@ public class TestLanceConnectorTest
                     SUPPORTS_COMMENT_ON_MATERIALIZED_VIEW_COLUMN -> false;
 
             // Comment operations - not supported
-            case SUPPORTS_CREATE_TABLE_WITH_COLUMN_COMMENT,
+            case SUPPORTS_CREATE_TABLE_WITH_TABLE_COMMENT,
+                    SUPPORTS_CREATE_TABLE_WITH_COLUMN_COMMENT,
                     SUPPORTS_COMMENT_ON_TABLE,
                     SUPPORTS_COMMENT_ON_COLUMN -> false;
 
@@ -444,22 +445,6 @@ public class TestLanceConnectorTest
 
     @Test
     @Override
-    public void testCreateTableWithColumnComment()
-    {
-        // Lance doesn't support column comments
-        abort("Lance does not support column comments");
-    }
-
-    @Test
-    @Override
-    public void testCreateTableWithColumnCommentSpecialCharacter()
-    {
-        // Lance doesn't support column comments
-        abort("Lance does not support column comments");
-    }
-
-    @Test
-    @Override
     public void testCreateTableSchemaNotFound()
     {
         // Lance uses a single "default" schema, schema not found errors don't apply
@@ -480,38 +465,6 @@ public class TestLanceConnectorTest
     {
         // Lance doesn't support MAP type
         abort("Lance does not support MAP type");
-    }
-
-    @Test
-    @Override
-    public void testCreateTableWithTableComment()
-    {
-        // Lance doesn't support table comments
-        abort("Lance does not support table comments");
-    }
-
-    @Test
-    @Override
-    public void testCreateTableWithTableCommentSpecialCharacter()
-    {
-        // Lance doesn't support table comments
-        abort("Lance does not support table comments");
-    }
-
-    @Test
-    @Override
-    public void testCreateTableAsSelectWithTableComment()
-    {
-        // Lance doesn't support table comments
-        abort("Lance does not support table comments");
-    }
-
-    @Test
-    @Override
-    public void testCreateTableAsSelectWithTableCommentSpecialCharacter()
-    {
-        // Lance doesn't support table comments
-        abort("Lance does not support table comments");
     }
 
     @Test
