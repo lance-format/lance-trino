@@ -904,62 +904,11 @@ public class LanceMetadata
     @Override
     public void createTable(ConnectorSession session, ConnectorTableMetadata tableMetadata, SaveMode saveMode)
     {
-        SchemaTableName tableName = tableMetadata.getTable();
-
-        if (!schemaExists(tableName.getSchemaName())) {
-            throw new TrinoException(NOT_SUPPORTED, "Schema " + tableName.getSchemaName() + " not found");
-        }
-
-        validateColumnNameLengths(tableMetadata.getColumns());
-
-        // Get blob and vector columns from table properties
-        Set<String> blobColumns = LanceTableProperties.getBlobColumns(tableMetadata.getProperties());
-        Map<String, Integer> vectorColumns = LanceTableProperties.getVectorColumns(tableMetadata.getProperties());
-        LancePageToArrowConverter.validateBlobColumns(tableMetadata.getColumns(), blobColumns);
-        LancePageToArrowConverter.validateVectorColumns(tableMetadata.getColumns(), vectorColumns);
-
-        Optional<ResolvedTable> existingTable = resolveTable(tableName);
-        if (existingTable.isPresent()) {
-            if (saveMode == SaveMode.FAIL) {
-                throw new TrinoException(ALREADY_EXISTS, "Table already exists: " + tableName);
-            }
-            else if (saveMode == SaveMode.IGNORE) {
-                return;
-            }
-            ResolvedTable resolvedTable = existingTable.get();
-            String existingPath = resolvedTable.description().getLocation();
-            Map<String, String> storageOptions = storageOptionsFrom(resolvedTable.description());
-            String userIdentity = session.getUser();
-            try (Dataset dataset = runtime.openDatasetDirect(userIdentity, existingPath, null, storageOptions)) {
-                Schema arrowSchema = LancePageToArrowConverter.toArrowSchema(
-                        tableMetadata.getColumns(),
-                        blobColumns,
-                        vectorColumns,
-                        BlobUtils.useBlobV2(dataset.getLanceFileFormatVersion()));
-                commitOverwrite(dataset, List.of(), arrowSchema, storageOptions);
-            }
-            runtime.invalidate(userIdentity, existingPath);
-            log.debug("createTable: replaced table %s at %s", tableName, existingPath);
-            return;
-        }
-
-        List<String> tableId = runtime.getTableId(tableName.getSchemaName(), tableName.getTableName());
-        DeclareTableRequest declareTableRequest = new DeclareTableRequest()
-                .id(tableId);
-        DeclareTableResponse createResponse = getNamespace().declareTable(declareTableRequest);
-        String tablePath = createResponse.getLocation();
-
-        Map<String, String> storageOptions = getStorageOptionsForTable(tableId);
-        String fileFormatVersion = LanceTableProperties.getFileFormatVersion(tableMetadata.getProperties());
-        Schema arrowSchema = LancePageToArrowConverter.toArrowSchema(
-                tableMetadata.getColumns(),
-                blobColumns,
-                vectorColumns,
-                BlobUtils.useBlobV2(fileFormatVersion));
-
-        createEmptyDataset(tablePath, arrowSchema, storageOptions, fileFormatVersion);
-
-        log.debug("createTable: created empty table %s at %s", tableName, tablePath);
+        finishCreateTable(
+                session,
+                beginCreateTable(session, tableMetadata, Optional.empty(), RetryMode.NO_RETRIES, saveMode == SaveMode.REPLACE),
+                ImmutableList.of(),
+                ImmutableList.of());
     }
 
     @Override
@@ -1109,7 +1058,7 @@ public class LanceMetadata
         }
         else {
             List<String> allFragmentsJson = collectFragmentsFromSlices(fragments);
-            createDatasetWithFragments(handle.tablePath(), allFragmentsJson, arrowSchema, storageOptions);
+            createDatasetWithFragments(handle.tablePath(), allFragmentsJson, arrowSchema, storageOptions, handle.fileFormatVersion());
         }
 
         String userIdentity = session.getUser();
@@ -1667,23 +1616,6 @@ public class LanceMetadata
 
     // ===== Write Operations (formerly in LanceWriter) =====
 
-    private void createEmptyDataset(String datasetUri, Schema schema, Map<String, String> storageOptions, String fileFormatVersion)
-    {
-        Overwrite operation = Overwrite.builder().fragments(List.of()).schema(schema).build();
-        try (Transaction txn = new Transaction.Builder()
-                .operation(operation)
-                .build()) {
-            CommitBuilder builder = new CommitBuilder(datasetUri, runtime.getAllocator())
-                    .writeParams(storageOptions);
-            if (fileFormatVersion != null) {
-                builder.storageFormat(fileFormatVersion);
-            }
-            try (Dataset committed = builder.execute(txn)) {
-                log.debug("Created empty dataset %s at version %s", datasetUri, committed.version());
-            }
-        }
-    }
-
     /**
      * Commit a transaction against an open dataset.
      * <p>
@@ -1720,17 +1652,20 @@ public class LanceMetadata
         commitOperation(dataset, Overwrite.builder().fragments(fragments).schema(schema).build(), storageOptions);
     }
 
-    private void createDatasetWithFragments(String datasetUri, List<String> serializedFragments, Schema schema, Map<String, String> storageOptions)
+    private void createDatasetWithFragments(String datasetUri, List<String> serializedFragments, Schema schema, Map<String, String> storageOptions, String fileFormatVersion)
     {
         List<FragmentMetadata> fragments = deserializeFragments(serializedFragments);
 
         Overwrite operation = Overwrite.builder().fragments(fragments).schema(schema).build();
+        CommitBuilder builder = new CommitBuilder(datasetUri, runtime.getAllocator())
+                .writeParams(storageOptions);
+        if (fileFormatVersion != null) {
+            builder.storageFormat(fileFormatVersion);
+        }
         try (Transaction txn = new Transaction.Builder()
                 .operation(operation)
                 .build();
-                Dataset committed = new CommitBuilder(datasetUri, runtime.getAllocator())
-                        .writeParams(storageOptions)
-                        .execute(txn)) {
+                Dataset committed = builder.execute(txn)) {
             log.debug("Created dataset %s with %d fragments at version %s", datasetUri, serializedFragments.size(), committed.version());
         }
     }
