@@ -228,6 +228,13 @@
         </dependencies>
     </dependencyManagement>
 
+    <repositories>
+        <repository>
+            <id>lance</id>
+            <url>https://maven.lance.org</url>
+        </repository>
+    </repositories>
+
     <build>
         <pluginManagement>
             <plugins>
