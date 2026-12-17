@@ -15,11 +15,11 @@ package io.trino.plugin.lance;
 
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
-import com.google.common.collect.ImmutableSet;
 import com.google.inject.Injector;
 import com.google.inject.Module;
 import com.google.inject.TypeLiteral;
 import io.airlift.bootstrap.Bootstrap;
+import io.airlift.configuration.Config;
 import io.airlift.json.JsonModule;
 import io.trino.plugin.base.TypeDeserializerModule;
 import io.trino.plugin.base.jmx.MBeanServerModule;
@@ -28,25 +28,26 @@ import io.trino.spi.connector.ConnectorContext;
 import io.trino.spi.connector.ConnectorFactory;
 import org.weakref.jmx.guice.MBeanModule;
 
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
+import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static io.trino.plugin.base.Versions.checkStrictSpiVersionMatch;
 import static java.util.Objects.requireNonNull;
 
 public class LanceConnectorFactory
         implements ConnectorFactory
 {
-    // Properties that are handled by LanceConfig via @Config annotations
-    private static final Set<String> KNOWN_CONFIG_PROPERTIES = ImmutableSet.of(
-            "lance.impl",
-            "lance.max_rows_per_file",
-            "lance.max_rows_per_group",
-            "lance.write_batch_size",
-            "lance.single_level_ns",
-            "lance.parent");
+    // Properties bound to LanceConfig: every @Config name, so a new setting is never dropped silently
+    static final Set<String> KNOWN_CONFIG_PROPERTIES = Arrays.stream(LanceConfig.class.getMethods())
+            .map(method -> method.getAnnotation(Config.class))
+            .filter(Objects::nonNull)
+            .map(Config::value)
+            .collect(toImmutableSet());
 
     private final Optional<Module> extension;
 
