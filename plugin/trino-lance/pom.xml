@@ -18,6 +18,7 @@
         <air.main.basedir>${project.parent.basedir}</air.main.basedir>
         <!-- Default to 1C (1 per CPU). Override via -Dsurefire.forkCount for constrained machines. -->
         <surefire.forkCount>1C</surefire.forkCount>
+        <lance-namespace-impls.version>0.4.2</lance-namespace-impls.version>
     </properties>
 
     <dependencies>
@@ -222,6 +223,32 @@
             <groupId>org.jetbrains</groupId>
             <artifactId>annotations</artifactId>
             <scope>runtime</scope>
+        </dependency>
+
+        <!-- Polaris namespace implementation (lance.impl=polaris). Its Lance libraries come from this plugin. -->
+        <dependency>
+            <groupId>org.lance</groupId>
+            <artifactId>lance-namespace-polaris</artifactId>
+            <version>${lance-namespace-impls.version}</version>
+            <scope>runtime</scope>
+            <exclusions>
+                <exclusion>
+                    <groupId>org.apache.arrow</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>org.lance</groupId>
+                    <artifactId>lance-core</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>org.lance</groupId>
+                    <artifactId>lance-namespace-apache-client</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>org.lance</groupId>
+                    <artifactId>lance-namespace-core</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
 
         <dependency>

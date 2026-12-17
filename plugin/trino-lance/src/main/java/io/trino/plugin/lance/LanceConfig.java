@@ -57,7 +57,7 @@ public class LanceConfig
     }
 
     @Config("lance.impl")
-    @ConfigDescription("Namespace implementation: 'dir', 'rest', 'glue', 'hive2', 'hive3', or full class name")
+    @ConfigDescription("Namespace implementation: 'dir', 'rest', 'polaris', 'glue', 'hive2', 'hive3', 'unity', 'iceberg', or full class name")
     public LanceConfig setImpl(String impl)
     {
         this.impl = impl;
