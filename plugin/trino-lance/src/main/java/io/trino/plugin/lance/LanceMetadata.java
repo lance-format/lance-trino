@@ -112,11 +112,11 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -187,16 +187,38 @@ public class LanceMetadata
             return List.of(LanceRuntime.DEFAULT_SCHEMA);
         }
 
+        List<String> root = runtime.getParentPrefix().orElse(List.of());
+        if (!runtime.isNestedNamespaceEnabled()) {
+            return listChildNamespaces(root).stream().collect(toImmutableList());
+        }
+
+        // Nested: every namespace below the root is a schema, named by its levels joined with "."
+        ImmutableList.Builder<String> schemas = ImmutableList.builder();
+        ArrayDeque<List<String>> pending = new ArrayDeque<>();
+        pending.add(List.of());
+        while (!pending.isEmpty()) {
+            List<String> relative = pending.poll();
+            List<String> parent = new ArrayList<>(root);
+            parent.addAll(relative);
+            for (String child : listChildNamespaces(parent)) {
+                List<String> levels = new ArrayList<>(relative);
+                levels.add(child);
+                schemas.add(String.join(".", levels));
+                pending.add(levels);
+            }
+        }
+        return schemas.build();
+    }
+
+    private Set<String> listChildNamespaces(List<String> parent)
+    {
         ListNamespacesRequest request = new ListNamespacesRequest();
-        if (runtime.getParentPrefix().isPresent()) {
-            request.setId(runtime.getParentPrefix().get());
+        if (!parent.isEmpty()) {
+            request.setId(parent);
         }
         ListNamespacesResponse response = getNamespace().listNamespaces(request);
         Set<String> namespaces = response.getNamespaces();
-        if (namespaces == null || namespaces.isEmpty()) {
-            return Collections.emptyList();
-        }
-        return namespaces.stream().collect(toImmutableList());
+        return namespaces == null ? Set.of() : namespaces;
     }
 
     @Override
