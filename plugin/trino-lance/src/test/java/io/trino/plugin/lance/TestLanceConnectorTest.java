@@ -306,14 +306,6 @@ public class TestLanceConnectorTest
 
     @Test
     @Override
-    public void testColumnName()
-    {
-        // Lance doesn't allow column names containing dots
-        abort("Lance does not support column names with special characters like dots");
-    }
-
-    @Test
-    @Override
     public void testCreateTableWithLongTableName()
     {
         // Lance uses file system paths, so very long table names exceed path limits
