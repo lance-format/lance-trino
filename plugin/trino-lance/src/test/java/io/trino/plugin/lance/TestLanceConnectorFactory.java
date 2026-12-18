@@ -13,23 +13,47 @@
  */
 package io.trino.plugin.lance;
 
+import com.google.common.collect.ImmutableMap;
+import com.google.common.io.Resources;
+import io.trino.spi.connector.ConnectorFactory;
+import io.trino.testing.TestingConnectorContext;
 import org.junit.jupiter.api.Test;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import java.util.Map;
 
-public class TestLanceConnectorFactory
+import static com.google.common.collect.Iterables.getOnlyElement;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+final class TestLanceConnectorFactory
 {
+    private static final String ROOT = Resources.getResource(TestLanceConnectorFactory.class, "/example_db").toString();
+
     @Test
-    public void testEveryConfigPropertyIsPassedToBootstrap()
+    void testConfigPropertiesAreBound()
     {
-        // These were missing from a hand-written list and were silently ignored
-        assertThat(LanceConnectorFactory.KNOWN_CONFIG_PROPERTIES).contains(
-                "lance.impl",
-                "lance.parent",
-                "lance.single_level_ns",
-                "lance.read_batch_size",
-                "lance.cache.session.max_entries",
-                "lance.cache.session.index_cache_size_bytes",
-                "lance.cache.session.metadata_cache_size_bytes");
+        // Previously these keys never reached LanceConfig, so even an invalid value was accepted
+        for (String key : new String[] {"lance.read_batch_size", "lance.cache.session.max_entries", "lance.cache.session.index_cache_size_bytes"}) {
+            assertThatThrownBy(() -> create(ImmutableMap.of("lance.root", ROOT, key, "not-a-number")))
+                    .as(key)
+                    .hasMessageContaining(key);
+        }
+    }
+
+    @Test
+    void testFreeFormNamespacePropertiesAreAccepted()
+    {
+        // Namespace and storage properties are not LanceConfig settings and must not be rejected as unused
+        create(ImmutableMap.of(
+                "lance.root", ROOT,
+                "lance.storage.region", "us-east-1",
+                "lance.some_namespace_option", "x",
+                "lance.read_batch_size", "1024"));
+    }
+
+    private static void create(Map<String, String> config)
+    {
+        ConnectorFactory factory = getOnlyElement(new LancePlugin().getConnectorFactories());
+        factory.create("test", ImmutableMap.<String, String>builder().putAll(config).put("bootstrap.quiet", "true").buildOrThrow(), new TestingConnectorContext())
+                .shutdown();
     }
 }
