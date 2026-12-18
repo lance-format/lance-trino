@@ -7,7 +7,9 @@ Create a catalog properties file (e.g., `etc/catalog/lance.properties`) to confi
 | Property | Description | Default |
 |----------|-------------|---------|
 | `connector.name` | Must be set to `lance` | - |
-| `lance.impl` | Namespace implementation: `dir`, `rest`, `glue`, `hive2`, `hive3`, or full class name | `dir` |
+| `lance.impl` | Namespace implementation: `dir`, `rest`, `polaris`, `glue`, `hive2`, `hive3`, `unity`, `iceberg`, or full class name | `dir` |
+
+`dir`, `rest` and `polaris` ship with the connector. For `glue`, `hive2`, `hive3`, `unity` and `iceberg`, add the matching `lance-namespace-<name>` jar from [lance-namespace-impls](https://github.com/lance-format/lance-namespace-impls) to the plugin directory.
 
 Any other `lance.*` properties are stripped of the `lance.` prefix and passed to the namespace implementation.
 
@@ -104,3 +106,17 @@ lance.impl=rest
 lance.uri=http://localhost:8080
 lance.header.Authorization=Bearer your-token
 ```
+
+### Polaris Namespace
+
+The Polaris namespace reads and writes Lance tables registered as [Apache Polaris](https://polaris.apache.org) generic tables. The first namespace level is the Polaris catalog, so set it with `lance.parent`.
+
+```properties
+connector.name=lance
+lance.impl=polaris
+lance.endpoint=http://polaris:8181
+lance.client_id=my-client-id
+lance.client_secret=my-client-secret
+lance.parent=my_catalog
+```
+
