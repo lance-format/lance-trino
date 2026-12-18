@@ -18,7 +18,9 @@ import com.google.inject.Module;
 import com.google.inject.Scopes;
 import com.google.inject.multibindings.Multibinder;
 import io.trino.plugin.lance.procedure.LanceVacuumTableProcedure;
+import io.trino.plugin.lance.ptf.LanceFullTextSearchFunctionProvider;
 import io.trino.spi.connector.TableProcedureMetadata;
+import io.trino.spi.function.table.ConnectorTableFunction;
 
 import static com.google.inject.multibindings.Multibinder.newSetBinder;
 import static io.airlift.configuration.ConfigBinder.configBinder;
@@ -47,6 +49,10 @@ public class LanceModule
         jsonCodecBinder(binder).bindJsonCodec(LanceCommitTaskData.class);
         jsonCodecBinder(binder).bindJsonCodec(LanceMergeCommitData.class);
         jsonCodecBinder(binder).bindJsonCodec(FragmentDeletion.class);
+
+        // Table functions
+        Multibinder<ConnectorTableFunction> tableFunctions = newSetBinder(binder, ConnectorTableFunction.class);
+        tableFunctions.addBinding().toProvider(LanceFullTextSearchFunctionProvider.class).in(Scopes.SINGLETON);
 
         // Connector
         binder.bind(LanceConnector.class).in(Scopes.SINGLETON);
