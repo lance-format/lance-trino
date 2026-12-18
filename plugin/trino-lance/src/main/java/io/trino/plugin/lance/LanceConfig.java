@@ -80,6 +80,13 @@ public class LanceConfig
      */
     private String parent;
 
+    /**
+     * Map a dotted Trino schema name to nested namespace levels: schema "a.b.c" is the
+     * namespace [a, b, c] (under the parent, if set), and schema listing walks child namespaces.
+     * Mirrors the Iceberg connector's iceberg.rest-catalog.nested-namespace-enabled.
+     */
+    private boolean nestedNamespaceEnabled;
+
     public boolean isSingleLevelNs()
     {
         return singleLevelNs;
@@ -103,6 +110,19 @@ public class LanceConfig
     public LanceConfig setParent(String parent)
     {
         this.parent = parent;
+        return this;
+    }
+
+    public boolean isNestedNamespaceEnabled()
+    {
+        return nestedNamespaceEnabled;
+    }
+
+    @Config("lance.nested-namespace-enabled")
+    @ConfigDescription("Map dotted schema names to nested namespaces (schema a.b.c = namespace [a, b, c])")
+    public LanceConfig setNestedNamespaceEnabled(boolean nestedNamespaceEnabled)
+    {
+        this.nestedNamespaceEnabled = nestedNamespaceEnabled;
         return this;
     }
 

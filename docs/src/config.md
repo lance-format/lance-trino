@@ -65,8 +65,31 @@ CREATE TABLE lance.myschema.users (id BIGINT, name VARCHAR);
 
 | Property | Description | Default |
 |----------|-------------|---------|
+### Nested Namespace Mode
+
+For namespaces nested more than one level below the root (or below `lance.parent`). A schema name containing `.` maps to one namespace level per part, and `SHOW SCHEMAS` lists every namespace below the root, not only the first level. Quote such schema names in SQL. This mirrors the Iceberg connector's `iceberg.rest-catalog.nested-namespace-enabled`.
+
+```properties
+connector.name=lance
+lance.impl=dir
+lance.root=s3://my-bucket/lance-warehouse
+lance.nested-namespace-enabled=true
+```
+
+```sql
+-- Schema "sales.emea" maps to namespace ["sales", "emea"]
+CREATE SCHEMA lance.sales;
+CREATE SCHEMA lance."sales.emea";
+CREATE TABLE lance."sales.emea".orders (id BIGINT, amount DOUBLE);
+```
+
+It cannot be combined with `lance.single_level_ns`, and a namespace level whose own name contains `.` cannot be addressed while it is enabled.
+
+| Property | Description | Default |
+|----------|-------------|---------|
 | `lance.single_level_ns` | Enable single-level mode with virtual `default` schema | `false` |
 | `lance.parent` | Parent namespace prefix (levels separated by `$`) | - |
+| `lance.nested-namespace-enabled` | Map dotted schema names to nested namespaces | `false` |
 
 ## Read and Write Settings
 

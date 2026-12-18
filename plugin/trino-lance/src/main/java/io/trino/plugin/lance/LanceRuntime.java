@@ -100,6 +100,7 @@ public class LanceRuntime
     // Namespace configuration
     private final String root;
     private final boolean singleLevelNs;
+    private final boolean nestedNamespaceEnabled;
     private final Optional<List<String>> parentPrefix;
     private final Map<String, String> namespaceStorageOptions;
 
@@ -147,6 +148,10 @@ public class LanceRuntime
 
         // Initialize namespace level handling
         this.singleLevelNs = config.isSingleLevelNs();
+        this.nestedNamespaceEnabled = config.isNestedNamespaceEnabled();
+        if (singleLevelNs && nestedNamespaceEnabled) {
+            throw new IllegalArgumentException("lance.single_level_ns and lance.nested-namespace-enabled cannot both be enabled");
+        }
         String parent = config.getParent();
         if (parent != null && !parent.isEmpty()) {
             this.parentPrefix = Optional.of(Arrays.asList(parent.split("\\$")));
@@ -230,8 +235,23 @@ public class LanceRuntime
         if (singleLevelNs) {
             return Collections.emptyList();
         }
-        List<String> namespaceId = List.of(schema);
-        return addParentPrefix(namespaceId);
+        return addParentPrefix(schemaLevels(schema));
+    }
+
+    /**
+     * Namespace levels of a Trino schema: split on "." when nested namespaces are enabled.
+     */
+    private List<String> schemaLevels(String schema)
+    {
+        if (nestedNamespaceEnabled) {
+            return Arrays.asList(schema.split("\\.", -1));
+        }
+        return List.of(schema);
+    }
+
+    public boolean isNestedNamespaceEnabled()
+    {
+        return nestedNamespaceEnabled;
     }
 
     /**
@@ -257,7 +277,7 @@ public class LanceRuntime
             tableId.addAll(parentPrefix.get());
         }
         if (!singleLevelNs) {
-            tableId.add(schemaName);
+            tableId.addAll(schemaLevels(schemaName));
         }
         tableId.add(tableName);
         return tableId;
