@@ -15,7 +15,6 @@ package io.trino.plugin.lance;
 
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
-import com.google.common.collect.ImmutableSet;
 import com.google.inject.Injector;
 import com.google.inject.Module;
 import com.google.inject.TypeLiteral;
@@ -28,10 +27,8 @@ import io.trino.spi.connector.ConnectorContext;
 import io.trino.spi.connector.ConnectorFactory;
 import org.weakref.jmx.guice.MBeanModule;
 
-import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 
 import static io.trino.plugin.base.Versions.checkStrictSpiVersionMatch;
 import static java.util.Objects.requireNonNull;
@@ -39,15 +36,6 @@ import static java.util.Objects.requireNonNull;
 public class LanceConnectorFactory
         implements ConnectorFactory
 {
-    // Properties that are handled by LanceConfig via @Config annotations
-    private static final Set<String> KNOWN_CONFIG_PROPERTIES = ImmutableSet.of(
-            "lance.impl",
-            "lance.max_rows_per_file",
-            "lance.max_rows_per_group",
-            "lance.write_batch_size",
-            "lance.single_level_ns",
-            "lance.parent");
-
     private final Optional<Module> extension;
 
     public LanceConnectorFactory(Optional<Module> extension)
@@ -71,15 +59,6 @@ public class LanceConnectorFactory
         // Make an immutable copy of all config for injection to LanceReader
         Map<String, String> catalogProperties = ImmutableMap.copyOf(config);
 
-        // Filter to only known properties for the Bootstrap configuration
-        // This allows free-form lance.* properties to be passed through without error
-        Map<String, String> knownProperties = new HashMap<>();
-        for (Map.Entry<String, String> entry : config.entrySet()) {
-            if (KNOWN_CONFIG_PROPERTIES.contains(entry.getKey())) {
-                knownProperties.put(entry.getKey(), entry.getValue());
-            }
-        }
-
         ImmutableList.Builder<Module> modulesBuilder =
                 ImmutableList.<Module>builder().add(new JsonModule()).add(new MBeanModule())
                         .add(new MBeanServerModule()).add(new TypeDeserializerModule(context.getTypeManager()))
@@ -95,8 +74,9 @@ public class LanceConnectorFactory
 
         Bootstrap app = new Bootstrap(modulesBuilder.build());
 
-        // Use only the known properties for Bootstrap configuration binding
-        Injector injector = app.doNotInitializeLogging().setRequiredConfigurationProperties(knownProperties).initialize();
+        // Optional: LanceConfig binds the properties it knows, and the free-form lance.* properties
+        // for the namespace (lance.root, lance.storage.*, ...) are not rejected as unused
+        Injector injector = app.doNotInitializeLogging().setOptionalConfigurationProperties(config).initialize();
 
         return injector.getInstance(LanceConnector.class);
     }
