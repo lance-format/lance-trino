@@ -184,7 +184,7 @@ public class LanceMergeSink
 
         for (Slice slice : insertResults) {
             LanceCommitTaskData insertData = insertCodec.fromJson(slice.getBytes());
-            allFragmentsJson.addAll(insertData.getFragmentsJson());
+            allFragmentsJson.addAll(insertData.fragmentsJson());
         }
 
         return allFragmentsJson;
