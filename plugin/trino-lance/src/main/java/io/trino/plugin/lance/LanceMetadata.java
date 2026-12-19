@@ -1,3 +1,4 @@
+// Copyright © 2026 the lance-trino Authors
 /*
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -113,7 +114,6 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collection;
 import java.util.Collections;
@@ -785,6 +785,15 @@ public class LanceMetadata
     {
         LanceTableHandle lanceTableHandle = (LanceTableHandle) table;
 
+        // A Substrait filter is already enforced on this handle from a prior applyFilter call.
+        // Serialized Substrait filters cannot be intersected, and the earlier call reported its
+        // predicate as fully enforced, so Trino will not re-offer it. Building and replacing the
+        // filter here would silently drop that enforced predicate (e.g. a correlated-IN subquery
+        // on a VARCHAR column). Decline further pushdown; Trino applies the remaining constraint.
+        if (lanceTableHandle.hasFilter()) {
+            return Optional.empty();
+        }
+
         TupleDomain<ColumnHandle> summary = constraint.getSummary();
         TupleDomain<LanceColumnHandle> newConstraint = summary.transformKeys(LanceColumnHandle.class::cast);
 
@@ -827,18 +836,7 @@ public class LanceMetadata
             return Optional.empty();
         }
 
-        // Combine with existing filter if present
         byte[] newFilterBytes = substraitFilter.get().array();
-        byte[] existingFilter = lanceTableHandle.getSubstraitFilter();
-
-        // If there's an existing filter, we can't easily combine Substrait expressions,
-        // so we just use the new one (this matches the previous behavior with TupleDomain.intersect)
-        // In practice, Trino calls applyFilter once with the full constraint
-        if (existingFilter != null && existingFilter.length > 0 &&
-                Arrays.equals(existingFilter, newFilterBytes)) {
-            log.debug("applyFilter: filter unchanged, returning empty");
-            return Optional.empty();
-        }
 
         // Collect column names for display in EXPLAIN
         List<String> filterColumnNames = new ArrayList<>();

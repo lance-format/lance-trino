@@ -1,3 +1,4 @@
+// Copyright © 2026 the lance-trino Authors
 /*
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -19,9 +20,11 @@ import io.trino.spi.connector.ColumnHandle;
 import io.trino.spi.connector.ColumnMetadata;
 import io.trino.spi.connector.SchemaTableName;
 import io.trino.spi.type.VarcharType;
+import io.trino.sql.planner.plan.FilterNode;
 import io.trino.testing.BaseConnectorTest;
 import io.trino.testing.QueryRunner;
 import io.trino.testing.TestingConnectorBehavior;
+import io.trino.testing.sql.TestTable;
 import org.apache.arrow.memory.BufferAllocator;
 import org.apache.arrow.memory.RootAllocator;
 import org.apache.arrow.vector.IntVector;
@@ -82,6 +85,54 @@ public class TestLanceConnectorTest
         return LanceQueryRunner.builderForWriteTests()
                 .setInitialTables(REQUIRED_TPCH_TABLES)
                 .build();
+    }
+
+    @Test
+    public void testFilterPushdownPreservedInCorrelatedSubquery()
+    {
+        // applyFilter must not drop an already-enforced filter when re-visited with a different
+        // constraint; a correlated-IN subquery triggers that multi-call sequence.
+        assertThat(query(
+                "SELECT count(*) FROM nation n WHERE n.regionkey IN " +
+                        "(SELECT r.regionkey FROM region r WHERE r.regionkey = n.regionkey AND r.name LIKE 'A%')"))
+                .matches("VALUES BIGINT '15'");
+        assertThat(query(
+                "SELECT count(*) FROM nation n WHERE n.regionkey IN " +
+                        "(SELECT r.regionkey FROM region r WHERE r.regionkey = n.regionkey AND r.name < 'B')"))
+                .matches("VALUES BIGINT '15'");
+    }
+
+    @Test
+    public void testLikePushdown()
+    {
+        try (TestTable table = newTrinoTable(
+                "like_pushdown",
+                "(v varchar)",
+                List.of("'apple'", "'apricot'", "'Apple'", "'banana'", "'a_b'", "'axb'", "'a_bc'", "'café'", "'a\\x'", "'a%x'", "''", "NULL"))) {
+            String name = table.getName();
+
+            assertThat(query("SELECT v FROM " + name + " WHERE v LIKE 'ap%'"))
+                    .matches("VALUES VARCHAR 'apple', 'apricot'").isFullyPushedDown();
+            assertThat(query("SELECT v FROM " + name + " WHERE v LIKE '%t'"))
+                    .matches("VALUES VARCHAR 'apricot'").isFullyPushedDown();
+            assertThat(query("SELECT v FROM " + name + " WHERE v LIKE '%an%'"))
+                    .matches("VALUES VARCHAR 'banana'").isFullyPushedDown();
+            assertThat(query("SELECT v FROM " + name + " WHERE v LIKE 'A%'"))
+                    .matches("VALUES VARCHAR 'Apple'").isFullyPushedDown();
+            assertThat(query("SELECT v FROM " + name + " WHERE v LIKE 'a_b'"))
+                    .matches("VALUES VARCHAR 'a_b', 'axb'").isFullyPushedDown();
+            assertThat(query("SELECT v FROM " + name + " WHERE v LIKE 'caf_'"))
+                    .matches("VALUES VARCHAR 'café'").isFullyPushedDown();
+            assertThat(query("SELECT v FROM " + name + " WHERE v LIKE ''"))
+                    .matches("VALUES VARCHAR ''").isFullyPushedDown();
+
+            // ESCAPE, and backslash in the pattern, must stay in Trino (Substrait like has no
+            // escape, and Lance treats backslash as escape while Trino treats it as a literal).
+            assertThat(query("SELECT v FROM " + name + " WHERE v LIKE 'a!_b%' ESCAPE '!'"))
+                    .matches("VALUES VARCHAR 'a_b', 'a_bc'").isNotFullyPushedDown(FilterNode.class);
+            assertThat(query("SELECT v FROM " + name + " WHERE v LIKE '%\\x'"))
+                    .matches("VALUES VARCHAR 'a\\x'").isNotFullyPushedDown(FilterNode.class);
+        }
     }
 
     @Override
