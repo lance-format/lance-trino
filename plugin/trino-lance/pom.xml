@@ -121,7 +121,7 @@
         <dependency>
             <groupId>org.lance</groupId>
             <artifactId>lance-core</artifactId>
-            <version>16.0.0-rc.2</version>
+            <version>16.0.0-rc.3</version>
             <exclusions>
                 <exclusion>
                     <groupId>io.opentelemetry</groupId>
